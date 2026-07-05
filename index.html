@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Career Analyst & Roadmap Generator</title>
+    <!-- Load Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load PDF.js library via CDN for resume parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.mjs" type="module"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .card-shadow { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+        .loader {
+            border-top-color: #0A66C2;
+            -webkit-animation: spinner 1.5s linear infinite;
+            animation: spinner 1.5s linear infinite;
+        }
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .text-primary { color: #0A66C2; } /* LinkedIn Blue */
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-primary mb-2">AI Career Gap Analyzer & Roadmap</h1>
+            <p class="text-gray-600">Instantly generate a learning path for your desired job role.</p>
+        </header>
+
+        <!-- Section 1: Input Form -->
+        <div id="input-card" class="bg-white p-6 rounded-xl card-shadow transition-all duration-300 mb-8">
+            <h2 class="text-2xl font-semibold mb-6 text-gray-800">1. Define Your Goal & Analyze Resume</h2>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- Target Role Selection -->
+                <div class="border p-4 rounded-lg bg-yellow-50">
+                    <h3 class="font-bold text-lg text-yellow-700 mb-3">Define Your Target Job (Automatic Skills)</h3>
+                    <div class="mb-3">
+                        <label for="targetRoleSelect" class="form-label text-sm font-medium">Select Target Role</label>
+                        <select id="targetRoleSelect" onchange="updateRequiredSkills()" class="form-control w-full p-2 border border-gray-300 rounded-md bg-white">
+                            <option value="Data Scientist">Data Scientist</option>
+                            <option value="Machine Learning Engineer">Machine Learning Engineer</option>
+                            <option value="Cloud Architect (AWS)">Cloud Architect (AWS)</option>
+                            <option value="Frontend Developer">Frontend Developer</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="requiredSkills" class="form-label text-sm font-medium">Auto-Populated Required Core Skills</label>
+                        <textarea class="form-control w-full p-2 border border-gray-300 rounded-md bg-gray-100" id="requiredSkills" rows="3" readonly></textarea>
+                        <small class="text-xs text-gray-500">The software provides these requirements based on industry templates.</small>
+                    </div>
+                </div>
+
+                <!-- User Resume Input -->
+                <div class="border p-4 rounded-lg bg-blue-50">
+                    <h3 class="font-bold text-lg text-primary mb-3">Your Current Profile (via PDF)</h3>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center">
+                        <input type="file" id="pdfFileInput" accept=".pdf" class="hidden" onchange="handleFileUpload(event)">
+                        <label for="pdfFileInput" class="cursor-pointer block text-primary font-medium hover:text-blue-900">
+                            Upload Resume (.PDF)
+                        </label>
+                    </div>
+                    <div id="file-status" class="mt-2 p-2 rounded text-xs" style="display: none;">
+                        <p id="status-message" class="flex items-center"></p>
+                    </div>
+                    <div id="extracted-current-skills" class="mt-3 text-sm text-gray-700">
+                        <p class="font-semibold">Current Skills Found:</p>
+                        <span id="current-skills-list" class="text-xs italic text-gray-500">Awaiting PDF upload...</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <button id="analyze-button" onclick="startAnalysis()" class="mt-6 w-full py-3 bg-primary text-white font-bold rounded-lg shadow-lg hover:bg-blue-700 transition-colors duration-200 disabled:opacity-50" disabled>
+                Perform Gap Analysis & Generate Roadmap
+            </button>
+        </div>
+
+        <!-- Section 2: Gap Analysis Results (Hidden by default) -->
+        <div id="results-section" class="mt-10 p-6 bg-white rounded-xl card-shadow border-t-4 border-red-500" style="display: none;">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800">2. Skill Gap Report</h2>
+            
+            <div class="bg-red-50 p-4 rounded-lg mb-6 flex justify-between items-center border border-red-200">
+                <div>
+                    <h3 class="text-xl font-bold text-red-600">⚠️ Missing Skills Identified</h3>
+                    <p class="text-sm text-red-500" id="gap-count"></p>
+                </div>
+                <span id="gap-score" class="text-4xl font-extrabold text-red-600"></span>
+            </div>
+
+            <!-- Section 3: Roadmap Generator & Course Recommendations -->
+            <h2 class="text-2xl font-semibold mt-8 mb-4 text-gray-800">3. Personalized Learning Roadmap</h2>
+            <div id="roadmapList" class="space-y-4">
+                <!-- Roadmap steps (Missing skills and courses) will be inserted here by JavaScript -->
+            </div>
+
+            <!-- Section 4: Targeted Job Search Links -->
+            <h2 class="text-2xl font-semibold mt-8 mb-4 text-gray-800">4. Immediate Job Search</h2>
+            <p class="text-gray-600 mb-4">Search the web for your **Target Role**, using the exact required skills as keywords:</p>
+            
+            <div id="job-links-container" class="space-y-3">
+                <!-- Links generated by JS -->
+            </div>
+        </div>
+
+        <!-- Custom Modal for Errors/Messages -->
+        <div id="error-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center z-50 transition-opacity duration-300" style="display: none;">
+            <div class="bg-white p-6 rounded-lg shadow-2xl max-w-sm w-full transform transition-transform duration-300 scale-100">
+                <div class="text-center">
+                    <svg id="modal-icon-error" class="mx-auto h-12 w-12 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3.001L13.732 4.001c-.77-1.334-2.694-1.334-3.464 0L3.38 17.999c-.77 1.334.192 3.001 1.732 3.001z"></path></svg>
+                    <svg id="modal-icon-success" class="mx-auto h-12 w-12 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="display: none;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <h3 id="modal-title" class="mt-2 text-lg font-medium leading-6 text-gray-900"></h3>
+                    <div class="mt-2">
+                        <p id="modal-text" class="text-sm text-gray-500"></p>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <button type="button" onclick="closeModal()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary text-base font-medium text-white hover:bg-blue-700 focus:outline-none sm:text-sm">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        // --- Setup PDF.js and Global Variables ---
+        import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.mjs';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.mjs';
+
+        const pdfFileInput = document.getElementById('pdfFileInput');
+        const fileStatus = document.getElementById('file-status');
+        const statusMessage = document.getElementById('status-message');
+        const analyzeButton = document.getElementById('analyze-button');
+        const resultsSection = document.getElementById('results-section');
+        const jobLinksContainer = document.getElementById('job-links-container');
+        const currentSkillsList = document.getElementById('current-skills-list');
+        const roadmapList = document.getElementById('roadmapList');
+        const requiredSkillsTextarea = document.getElementById('requiredSkills');
+        const targetRoleSelect = document.getElementById('targetRoleSelect');
+        let pdfFile = null;
+        let extractedTextCache = '';
+
+        // --- Role Templates & Course Mapping ---
+
+        // 1. Templates: Skills required for common job titles
+        const ROLE_TEMPLATES = {
+            "Data Scientist": "Python, SQL, Machine Learning, Advanced Statistics, Big Data (Spark), Data Visualization",
+            "Machine Learning Engineer": "Python, Deep Learning, TensorFlow/PyTorch, Model Deployment, Cloud (AWS/Azure)",
+            "Cloud Architect (AWS)": "AWS (S3, EC2, Lambda), Networking, Security, Terraform, Linux",
+            "Frontend Developer": "JavaScript (React), HTML/CSS, Git, API Integration, State Management"
+        };
+        
+        // 2. Mapping: Courses and time estimates for required skills
+        const COURSE_MAPPING = {
+            "Machine Learning": { course: "Coursera: ML Specialization (Stanford/DeepLearning.AI)", link: "https://www.coursera.org/specializations/machine-learning-introduction", duration: "4-6 Months", action: "Build a portfolio project using Scikit-learn." },
+            "Advanced Statistics": { course: "EdX: Probability and Statistics in Data Science using Python", link: "https://www.edx.org/course/probability-and-statistics-in-data-science-using-python", duration: "2-3 Months", action: "Practice Hypothesis Testing on a real-world dataset." },
+            "Cloud (AWS/Azure)": { course: "AWS Certified Cloud Practitioner (Simplilearn/Udemy)", link: "https://aws.amazon.com/training/certification/certified-cloud-practitioner/", duration: "1-2 Months", action: "Set up a serverless web app (Lambda/Azure Functions)." },
+            "Big Data (Spark)": { course: "Databricks: Apache Spark Programming with Python", link: "https://academy.databricks.com/path/data-engineering", duration: "3-4 Months", action: "Process a large CSV file (>1GB) using PySpark." },
+            "Python": { course: "DataCamp: Intermediate Python for Data Science", link: "https://www.datacamp.com/courses/intermediate-python-for-data-science", duration: "1 Month", action: "Master Pandas and NumPy for data manipulation." },
+            "SQL": { course: "SQL for Data Science (IBM/Coursera)", link: "https://www.coursera.org/learn/sql-for-data-science", duration: "1 Month", action: "Practice complex joins and window functions." },
+            "Reporting": { course: "Tableau Fundamentals (Coursera/Udemy)", link: "https://www.coursera.org/courses?query=tableau", duration: "1 Month", action: "Build 5 interactive dashboards for a public dataset." },
+            "Excel": { course: "Advanced Excel Functions & Data Visualization (LinkedIn Learning)", link: "https://www.linkedin.com/learning/topics/excel", duration: "2 Weeks", action: "Automate a repetitive data task using VBA or Power Query." },
+            "Deep Learning": { course: "Deep Learning Specialization (DeepLearning.AI)", link: "https://www.coursera.org/specializations/deep-learning", duration: "4-5 Months", action: "Build a CNN or RNN for an image or text task." },
+            "Model Deployment": { course: "MLOps Fundamentals (Coursera/EdX)", link: "https://www.coursera.org/specializations/mlops-fundamentals", duration: "2-3 Months", action: "Deploy a model using Docker and FastAPI." },
+            "TensorFlow/PyTorch": { course: "Advanced Frameworks: PyTorch/TensorFlow Course", link: "https://pytorch.org/tutorials/", duration: "2 Months", action: "Complete the official framework tutorials." },
+            "JavaScript (React)": { course: "React Developer Certification (Zero to Mastery)", link: "https://www.udemy.com/topic/react/", duration: "3 Months", action: "Build a single-page app portfolio." },
+            "HTML/CSS": { course: "Advanced CSS & Responsive Design (Udemy)", link: "https://www.udemy.com/topic/css/", duration: "1 Month", action: "Master Flexbox and Grid." }
+        };
+
+        const CORE_KEYWORDS = Object.keys(COURSE_MAPPING).map(k => k.toLowerCase());
+
+        // Initialize the textarea with the default role's skills
+        document.addEventListener('DOMContentLoaded', () => {
+            updateRequiredSkills();
+        });
+
+
+        // --- Core UI and Utility Functions ---
+
+        /** Updates the Required Skills textarea based on the dropdown selection. */
+        window.updateRequiredSkills = function() {
+            const selectedRole = targetRoleSelect.value;
+            requiredSkillsTextarea.value = ROLE_TEMPLATES[selectedRole] || 'No template found. Please select a role or manually input skills.';
+        }
+        
+        /** Shows the custom modal. */
+        function showModal(title, message, isError = true) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-text').textContent = message;
+            
+            const errorIcon = document.getElementById('modal-icon-error');
+            const successIcon = document.getElementById('modal-icon-success');
+
+            if (isError) {
+                errorIcon.style.display = 'block';
+                successIcon.style.display = 'none';
+            } else {
+                errorIcon.style.display = 'none';
+                successIcon.style.display = 'block';
+            }
+            document.getElementById('error-modal').style.display = 'flex';
+        }
+
+        /** Closes the custom modal. */
+        window.closeModal = function() {
+            document.getElementById('error-modal').style.display = 'none';
+        }
+
+        /** Toggles the loading state for the button. */
+        function setLoading(isLoading) {
+            if (isLoading) {
+                analyzeButton.disabled = true;
+                analyzeButton.innerHTML = `<svg class="loader inline w-5 h-5 mr-2 border-2 border-solid border-gray-200 rounded-full" viewBox="0 0 24 24"></svg> Analyzing...`;
+            } else {
+                analyzeButton.disabled = false;
+                analyzeButton.innerHTML = 'Perform Gap Analysis & Generate Roadmap';
+            }
+        }
+
+        /** Extracts text from the uploaded PDF using pdf.js. */
+        async function extractTextFromPDF(file) {
+            if (extractedTextCache) return extractedTextCache;
+            
+            const arrayBuffer = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                
+                const pageText = textContent.items.map(item => item.str).join(' ');
+                fullText += pageText + '\n\n';
+            }
+            extractedTextCache = fullText.trim();
+            return extractedTextCache;
+        }
+
+        /** Simple keyword matching based on the PDF content. */
+        function getCurrentSkills(text) {
+            const foundSkills = new Set();
+            const textLower = text.toLowerCase();
+
+            CORE_KEYWORDS.forEach(requiredSkillLower => {
+                // Check if the resume text includes the core skill keyword
+                if (textLower.includes(requiredSkillLower)) {
+                    const normalizedSkillName = Object.keys(COURSE_MAPPING).find(k => k.toLowerCase() === requiredSkillLower);
+                    if (normalizedSkillName) {
+                        foundSkills.add(normalizedSkillName);
+                    }
+                }
+            });
+            return Array.from(foundSkills);
+        }
+
+        /** Handles file input change and R2 Validation. */
+        window.handleFileUpload = async function(event) {
+            pdfFile = event.target.files[0];
+            resultsSection.style.display = 'none';
+            extractedTextCache = ''; 
+            
+            if (pdfFile && pdfFile.type === 'application/pdf') {
+                statusMessage.innerHTML = `<span class="font-semibold text-primary">File Selected:</span> ${pdfFile.name}`;
+                fileStatus.classList.remove('bg-red-100');
+                fileStatus.classList.add('bg-green-100');
+                fileStatus.style.display = 'block';
+                analyzeButton.disabled = false;
+                
+                try {
+                    const text = await extractTextFromPDF(pdfFile);
+                    
+                    // R2 Validation (HOD Test Logic)
+                    if (text.length < 50) { 
+                         currentSkillsList.textContent = "Error: Text content too low. PDF may be image-only.";
+                         analyzeButton.disabled = true;
+                         throw new Error("Text content not found (R2 Error). The uploaded PDF must be text-searchable, not a scanned image.");
+                    }
+                    
+                    const skills = getCurrentSkills(text);
+                    currentSkillsList.textContent = skills.join(', ') || 'No defined technical skills found.';
+                } catch (error) {
+                    showModal('PDF Read Error', error.message, true);
+                    currentSkillsList.textContent = "Error during pre-analysis.";
+                    analyzeButton.disabled = true;
+                }
+                
+            } else {
+                pdfFile = null;
+                statusMessage.innerHTML = `<span class="font-semibold text-red-600">Error:</span> Please select a valid PDF file.`;
+                fileStatus.classList.remove('bg-green-100');
+                fileStatus.classList.add('bg-red-100');
+                fileStatus.style.display = 'block';
+                analyzeButton.disabled = true;
+            }
+        }
+
+        /** Performs the core Gap Analysis (Set Subtraction Logic). */
+        function performGapAnalysis(currentSkills, requiredSkillsText) {
+            const requiredSkillsRaw = requiredSkillsText.split(',')
+                .map(s => s.trim())
+                .filter(s => s.length > 0);
+            
+            const currentSkillsLower = currentSkills.map(s => s.toLowerCase());
+            const missingSkills = [];
+
+            requiredSkillsRaw.forEach(reqSkillRaw => {
+                let foundInMap = false;
+                let normalizedKey = null;
+
+                // 1. Try to find if this required skill maps to one of our knowledge base keys
+                for (const key of Object.keys(COURSE_MAPPING)) {
+                    if (reqSkillRaw.toLowerCase().includes(key.toLowerCase())) {
+                        normalizedKey = key;
+                        foundInMap = true;
+                        break;
+                    }
+                }
+
+                if (foundInMap) {
+                    // 2. Check if this normalized skill is missing in the current resume
+                    const isMissing = !currentSkillsLower.some(cSkill => cSkill.includes(normalizedKey.toLowerCase()));
+                    
+                    // 3. Add to the gap list if missing and not already added
+                    if (isMissing && !missingSkills.includes(normalizedKey)) {
+                        missingSkills.push(normalizedKey);
+                    }
+                } else if (reqSkillRaw.length > 3) {
+                     // If the required skill is not in our course map, still list it as a gap if it's substantial
+                    if (!missingSkills.includes(reqSkillRaw)) {
+                        missingSkills.push(reqSkillRaw);
+                    }
+                }
+            });
+
+            return {
+                missingSkills: missingSkills,
+                totalRequired: requiredSkillsRaw.length
+            };
+        }
+
+        /** Main function to orchestrate the analysis. */
+        window.startAnalysis = async function() {
+            if (!pdfFile) {
+                showModal('Input Required', 'Please select a PDF resume to analyze.', true);
+                return;
+            }
+
+            const targetRole = targetRoleSelect.value;
+            const requiredSkillsText = requiredSkillsTextarea.value.trim();
+
+            if (!requiredSkillsText) {
+                showModal('Input Required', 'The Required Core Skills field is empty. Please select a role from the dropdown.', true);
+                return;
+            }
+
+            setLoading(true);
+            resultsSection.style.display = 'none';
+
+            try {
+                const extractedText = await extractTextFromPDF(pdfFile);
+                if (extractedText.length < 50) {
+                     throw new Error("PDF text could not be read. Please use a text-searchable PDF file (R2 Error).");
+                }
+
+                const currentSkills = getCurrentSkills(extractedText);
+                const analysis = performGapAnalysis(currentSkills, requiredSkillsText);
+                
+                // --- Step 1: Update Gap Report ---
+                document.getElementById('gap-count').textContent = `${analysis.missingSkills.length} of ${analysis.totalRequired} core skills missing for ${targetRole}.`;
+                document.getElementById('gap-score').textContent = `${analysis.missingSkills.length} Gaps`;
+                
+                // --- Step 2: Generate Roadmap (Course Recommendations and Time) ---
+                roadmapList.innerHTML = '';
+                let totalTimeRequired = 0;
+
+                if (analysis.missingSkills.length > 0) {
+                    analysis.missingSkills.forEach(skill => {
+                        // Use COURSE_MAPPING if available, otherwise use a generic fallback link
+                        const recommendation = COURSE_MAPPING[skill] || {
+                            course: "Search for highly-rated courses on " + skill,
+                            link: `https://www.coursera.org/search?query=${encodeURIComponent(skill)}`,
+                            duration: "Varies (Estimate: 1-2 Months)", 
+                            action: `Find a personal project to build using ${skill}.`
+                        };
+                        
+                        // Extract numeric time for summation
+                        const durationMatch = recommendation.duration.match(/(\d+)/);
+                        if(durationMatch) { totalTimeRequired += parseInt(durationMatch[0]); }
+
+
+                        const itemHtml = `
+                            <div class="p-4 border-l-4 border-red-500 bg-red-50 rounded-lg shadow-sm">
+                                <h4 class="text-lg font-bold text-gray-800 mb-1">Gap: ${skill}</h4>
+                                <p class="text-sm font-semibold text-green-700 mt-2">Recommended Course (Time: ${recommendation.duration}):</p>
+                                <a href="${recommendation.link}" target="_blank" class="text-sm text-blue-700 underline hover:no-underline block ml-2">
+                                    ${recommendation.course} 
+                                </a>
+                                <p class="text-sm font-semibold text-gray-700 mt-2">Action Step:</p>
+                                <p class="text-sm italic text-gray-600 ml-2">🎯 ${recommendation.action}</p>
+                            </div>
+                        `;
+                        roadmapList.insertAdjacentHTML('beforeend', itemHtml);
+                    });
+                     // Display total estimated time
+                    roadmapList.insertAdjacentHTML('beforeend', `<div class="p-4 text-center text-red-700 font-bold bg-yellow-200 rounded-lg mt-6">
+                        Estimated Total Time to Bridge Gaps: ~${totalTimeRequired} Months
+                    </div>`);
+                } else {
+                     roadmapList.innerHTML = `<div class="p-4 text-center text-green-600 font-semibold bg-green-100 rounded-lg">🎉 Congratulations! No skill gaps found. You are ready to apply for the ${targetRole} role.</div>`;
+                }
+
+
+                // --- Step 3: Generate Job Search Links (Compliant Search) ---
+                // We use the Target Role + all Required Skills to generate the ultimate search query
+                const searchKeywords = targetRole + " " + requiredSkillsText;
+                const jobLinks = generateJobSearchLinks(searchKeywords);
+                
+                jobLinksContainer.innerHTML = jobLinks.map(link => `
+                    <a href="${link.url}" target="_blank" class="block w-full text-center py-3 ${link.color} text-white font-bold rounded-lg shadow-md transition-colors duration-200 flex items-center justify-center">
+                        <span class="mr-2 text-xl">${link.name.includes('LinkedIn') ? 'IN' : 'N'}</span>
+                        Search ${link.name} for "${targetRole}"
+                    </a>
+                `).join('');
+
+                resultsSection.style.display = 'block';
+                showModal('Gap Analysis Complete', 'The personalized report and learning roadmap are ready below. Review the time estimates to plan your career growth.', false);
+                
+            } catch (error) {
+                console.error("Analysis failed:", error);
+                showModal('Analysis Error', error.message || 'An unknown error occurred during processing.', true);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        /** Constructs compliant search URLs based on keywords. */
+        function generateJobSearchLinks(keywords) {
+            const encodedKeywords = encodeURIComponent(keywords);
+            
+            return [
+                {
+                    name: "LinkedIn Job Search",
+                    url: `https://www.google.com/search?q=site%3Alinkedin.com%2Fjobs+${encodedKeywords}`,
+                    color: 'bg-primary hover:bg-blue-700'
+                },
+                {
+                    name: "Naukri Job Search",
+                    url: `https://www.google.com/search?q=site%3Anaukri.com+${encodedKeywords}`,
+                    color: 'bg-red-700 hover:bg-red-800'
+                }
+            ];
+        }
+
+    </script>
+</body>
+</html>
